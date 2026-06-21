@@ -7,16 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
+TBD
 
-- Firestore emulator image based on the versioned Google Cloud CLI stable image.
-- GitHub Actions service container configuration through environment variables.
-- Firestore Native and Datastore mode support.
-- Inline and file-based security rules support.
-- Import support and explicit documentation of export-on-exit limitations.
-- Multi-platform publishing to GitHub Container Registry.
-- Google Cloud CLI version tags such as `gcloud-572.0.0`.
-- Non-root execution as the `cloudsdk` user.
-- Bind-address-aware container health checks.
+## [0.1.0] - 2026-06-21
 
-[Unreleased]: https://github.com/karupanerura/google-cloud-firestore-emulator-service-container/commits/main
+First Release
+
+[Unreleased]: https://github.com/karupanerura/google-cloud-firestore-emulator-service-container/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/olivierlacan/keep-a-changelog/releases/tag/v0.1.0
