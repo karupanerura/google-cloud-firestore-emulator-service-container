@@ -1,0 +1,117 @@
+name: Lint
+
+on:
+  pull_request:
+  push:
+
+concurrency:
+  group: lint-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+
+      - name: Restore lint tool cache
+        uses: actions/cache@27d5ce7f107fe9357f9df03efb73ab90386fccae # v5.0.5
+        with:
+          path: ${{ runner.tool_cache }}/lint-tools
+          key: lint-tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('mise.toml') }}
+
+      - name: Install lint tools
+        env:
+          TOOL_DIR: ${{ runner.tool_cache }}/lint-tools
+        run: |
+          set -euo pipefail
+
+          tool_version() {
+            awk -F '"' -v tool="$1" '$1 ~ "^[[:space:]]*" tool "[[:space:]]*=" { print $2 }' mise.toml
+          }
+
+          require_linux_x86_64() {
+            if [ "$(uname -s)" != Linux ] || [ "$(uname -m)" != x86_64 ]; then
+              echo "lint tool installer supports linux x86_64 runners only" >&2
+              exit 1
+            fi
+          }
+
+          install_shellcheck() {
+            local version=$1
+            local archive="$TOOL_DIR/shellcheck-${version}.tar.xz"
+            local url="https://github.com/koalaman/shellcheck/releases/download/v${version}/shellcheck-v${version}.linux.x86_64.tar.xz"
+
+            if "$TOOL_DIR/bin/shellcheck" --version 2>/dev/null | grep -F "version: ${version}" >/dev/null; then
+              return
+            fi
+
+            curl -fsSL -o "$archive" "$url"
+            echo "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198  $archive" \
+              | sha256sum --check
+            tar -xJf "$archive" -C "$TOOL_DIR"
+            cp "$TOOL_DIR/shellcheck-v${version}/shellcheck" "$TOOL_DIR/bin/shellcheck"
+            chmod +x "$TOOL_DIR/bin/shellcheck"
+          }
+
+          install_hadolint() {
+            local version=$1
+            local binary="$TOOL_DIR/bin/hadolint"
+            local asset="$TOOL_DIR/bin/hadolint-linux-x86_64"
+            local checksum="$TOOL_DIR/hadolint-${version}.sha256"
+            local url="https://github.com/hadolint/hadolint/releases/download/v${version}/hadolint-linux-x86_64"
+
+            if "$binary" --version 2>/dev/null | grep -F " ${version}" >/dev/null; then
+              return
+            fi
+
+            curl -fsSL -o "$asset" "$url"
+            curl -fsSL -o "$checksum" "${url}.sha256"
+            (cd "$TOOL_DIR/bin" && sha256sum --check "$checksum")
+            mv "$asset" "$binary"
+            chmod +x "$binary"
+          }
+
+          install_actionlint() {
+            local version=$1
+            local checksums="$TOOL_DIR/actionlint-${version}-checksums.txt"
+            local asset="actionlint_${version}_linux_amd64.tar.gz"
+            local archive="$TOOL_DIR/$asset"
+            local url="https://github.com/rhysd/actionlint/releases/download/v${version}"
+
+            if "$TOOL_DIR/bin/actionlint" -version 2>/dev/null | grep -F "$version" >/dev/null; then
+              return
+            fi
+
+            curl -fsSL -o "$archive" "$url/$asset"
+            curl -fsSL -o "$checksums" "$url/actionlint_${version}_checksums.txt"
+            grep -F "  $asset" "$checksums" | (cd "$TOOL_DIR" && sha256sum --check)
+            tar -xzf "$archive" -C "$TOOL_DIR/bin" actionlint
+            chmod +x "$TOOL_DIR/bin/actionlint"
+          }
+
+          require_linux_x86_64
+          mkdir -p "$TOOL_DIR/bin"
+          install_shellcheck "$(tool_version shellcheck)"
+          install_hadolint "$(tool_version hadolint)"
+          install_actionlint "$(tool_version actionlint)"
+          echo "$TOOL_DIR/bin" >> "$GITHUB_PATH"
+
+      - name: Run ShellCheck
+        run: |
+          shellcheck \
+            docker-entrypoint.sh \
+            healthcheck.sh \
+            tests/entrypoint_test.sh \
+            tests/healthcheck_test.sh \
+            tests/integration_test.sh
+
+      - name: Run Hadolint
+        run: hadolint --ignore DL3008 Dockerfile
+
+      - name: Run Actionlint
+        run: actionlint
